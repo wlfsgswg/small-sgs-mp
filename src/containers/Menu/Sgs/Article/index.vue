@@ -293,41 +293,88 @@ export default {
       });
     },
     // 获取热门文章
-    handleGetHotlist() {
-      const { title, body } = this.search;
-      this.loading = true;
-      this.$API
-        .getXhData({
-          title,
-          body,
-          pageNum: 1,
-          pageSize: 100000,
-        })
-        .then((res) => {
-          res.data.map((it) => {
-            it.user = JSON.parse(it.user);
-            it.body_image = it.body_image ? JSON.parse(it.body_image) : "";
-            it.copyids = it.copyids ? JSON.parse(it.copyids) : [];
-            // 拉黑或关注
-            const currentItem = this.accountList.filter(
-              (item) => item.id === (it.user && it.user.id),
-            );
-            if (currentItem.length) {
-              it.black = currentItem[0].isblacklist === "1" ? "1" : "0";
-              it.focus = currentItem[0].isblacklist === "1" ? "0" : "1";
+ // 获取热门文章
+handleGetHotlist() {
+  const { title, body } = this.search;
+  this.loading = true;
+  this.$API
+    .getXhData({
+      title,
+      body,
+      pageNum: 1,
+      pageSize: 10000,
+    })
+    .then((res) => {
+      const rawList = res.data || [];
+      this.total = res.total || 0;
+      // 提前转map加速查找
+      const accountMap = new Map();
+      this.accountList.forEach(item => {
+        accountMap.set(item.id, item);
+      });
+
+      const resultList = [];
+      let index = 0;
+
+      // 内嵌安全解析函数
+      const safeJsonParse = (str) => {
+        if (!str || str === 'null' || str === '') return null;
+        try {
+          return JSON.parse(str);
+        } catch (e) {
+          // 修复裸反斜杠
+          const fixStr = str.replace(/\\(?![\\"])/g, '\\\\');
+          try {
+            return JSON.parse(fixStr);
+          } catch (err2) {
+            console.error('本条字段解析失败：', str);
+            return null;
+          }
+        }
+      }
+
+      function processChunk() {
+        const endIndex = Math.min(index + 50, rawList.length);
+        for (; index < endIndex; index++) {
+          const it = rawList[index];
+          try {
+            it.user = safeJsonParse(it.user);
+            it.body_image = safeJsonParse(it.body_image) || "";
+            it.copyids = safeJsonParse(it.copyids) || [];
+
+            const userInfo = it.user && accountMap.get(it.user.id);
+            if (userInfo) {
+              it.black = userInfo.isblacklist === "1" ? "1" : "0";
+              it.focus = userInfo.isblacklist === "1" ? "0" : "1";
             } else {
               it.black = "0";
               it.focus = "0";
             }
-            return it;
-          });
-          this.list = res.data || [];
-          this.total = this.list.length;
-        })
-        .catch(() => {
+            resultList.push(it);
+          } catch (errItem) {
+            // 单条数据异常直接跳过，不阻断整个循环！
+            console.error(`第${index}条数据处理失败，跳过`, errItem, it);
+            continue;
+          }
+        }
+        if (index < rawList.length) {
+          setTimeout(processChunk, 0);
+        } else {
+          // 全部处理完成
+          console.log("处理完成，最终列表长度", resultList.length);
+          this.list = [...resultList]; // 解构，强制触发vue响应式更新
+          console.log("最终列表", this.list);
           this.loading = false;
-        });
-    },
+        }
+      }
+      processChunk();
+    })
+    .catch((err) => {
+      console.error("接口请求失败", err);
+      this.loading = false;
+    });
+},
+
     // 获取账号list
     handleGetAccountlist() {
       this.$API.getXhAccount().then((res) => {
