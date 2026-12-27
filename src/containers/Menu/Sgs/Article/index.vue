@@ -261,19 +261,20 @@ export default {
     // 搜索
     search: {
       time: "",
+      sort: "readnum",
     },
     visible: false,
     opendata: {},
     mpwxaccountList: [],
     accountList: [],
-    today:""
+    today: "",
   }),
   components: {
     Title,
     Dialog,
   },
   mounted() {
-    this.today= moment().format("YYYY-MM-DD");
+    this.today = moment().format("YYYY-MM-DD");
     this.search.time = this.today;
     this.handleGetAccountlist();
     this.handleGetWxAccount();
@@ -284,84 +285,85 @@ export default {
         this.mpwxaccountList = res.data.sort((a, b) => b.sort - a.sort) || [];
       });
     },
-// 获取热门文章
-handleGetHotlist() {
-  const { time } = this.search;
-  this.loading = true;
+    // 获取热门文章
+    handleGetHotlist() {
+      const { time, sort } = this.search;
+      this.loading = true;
 
-  this.$API
-    .getXhData({
-      time,
-      pageNum: 1,
-      pageSize: 10000
-    })
-    .then(res => {
-      console.log("文章接口返回：", res);
+      this.$API
+        .getXhData({
+          sort,
+          time,
+          pageNum: 1,
+          pageSize: 10000,
+        })
+        .then((res) => {
+          console.log("文章接口返回：", res);
 
-      const rawList = Array.isArray(res.data) ? res.data : [];
-      this.total = res.total || rawList.length;
+          const rawList = Array.isArray(res.data) ? res.data : [];
+          this.total = res.total || rawList.length;
 
-      const accountMap = new Map();
-      this.accountList.forEach(item => {
-        accountMap.set(item.id, item);
-      });
-
-      const safeJsonParse = str => {
-        if (str === null || str === undefined || str === "") return null;
-        if (typeof str !== "string") return str;
-
-        try {
-          return JSON.parse(str);
-        } catch (e) {
-          const fixStr = str.replace(/\\(?![\\"])/g, "\\\\");
-
-          try {
-            return JSON.parse(fixStr);
-          } catch (err) {
-            console.error("JSON解析失败：", str, err);
-            return null;
-          }
-        }
-      };
-
-      const resultList = [];
-
-      rawList.forEach((it, index) => {
-        try {
-          const user = safeJsonParse(it.user) || {};
-          const bodyImage = safeJsonParse(it.body_image) || [];
-          const copyids = safeJsonParse(it.copyids) || [];
-
-          const userInfo = user.id ? accountMap.get(user.id) : null;
-
-          let black = "0";
-          let focus = "0";
-
-          if (userInfo) {
-            black = userInfo.isblacklist === "1" ? "1" : "0";
-            focus = userInfo.isblacklist === "1" ? "0" : "1";
-          }
-
-          resultList.push({
-            ...it,
-            user,
-            body_image: Array.isArray(bodyImage) ? bodyImage : [],
-            copyids: Array.isArray(copyids) ? copyids : [],
-            black,
-            focus
+          const accountMap = new Map();
+          this.accountList.forEach((item) => {
+            accountMap.set(item.id, item);
           });
-        } catch (err) {
-          console.error(`第${index}条数据处理失败：`, err, it);
-        }
-      });
-      this.list = resultList;
-      this.loading = false;
-    })
-    .catch(err => {
-      console.error("接口请求失败：", err);
-      this.loading = false;
-    });
-},
+
+          const safeJsonParse = (str) => {
+            if (str === null || str === undefined || str === "") return null;
+            if (typeof str !== "string") return str;
+
+            try {
+              return JSON.parse(str);
+            } catch (e) {
+              const fixStr = str.replace(/\\(?![\\"])/g, "\\\\");
+
+              try {
+                return JSON.parse(fixStr);
+              } catch (err) {
+                console.error("JSON解析失败：", str, err);
+                return null;
+              }
+            }
+          };
+
+          const resultList = [];
+
+          rawList.forEach((it, index) => {
+            try {
+              const user = safeJsonParse(it.user) || {};
+              const bodyImage = safeJsonParse(it.body_image) || [];
+              const copyids = safeJsonParse(it.copyids) || [];
+
+              const userInfo = user.id ? accountMap.get(user.id) : null;
+
+              let black = "0";
+              let focus = "0";
+
+              if (userInfo) {
+                black = userInfo.isblacklist === "1" ? "1" : "0";
+                focus = userInfo.isblacklist === "1" ? "0" : "1";
+              }
+
+              resultList.push({
+                ...it,
+                user,
+                body_image: Array.isArray(bodyImage) ? bodyImage : [],
+                copyids: Array.isArray(copyids) ? copyids : [],
+                black,
+                focus,
+              });
+            } catch (err) {
+              console.error(`第${index}条数据处理失败：`, err, it);
+            }
+          });
+          this.list = resultList;
+          this.loading = false;
+        })
+        .catch((err) => {
+          console.error("接口请求失败：", err);
+          this.loading = false;
+        });
+    },
 
     // 获取账号list
     handleGetAccountlist() {
@@ -428,7 +430,7 @@ handleGetHotlist() {
     // 查询
     handleSearch(e) {
       if (e === "clear") {
-        this.search = { time: this.today };
+        this.search = { time: this.today, sort: "readnum" };
       }
       this.page = 1;
       this.list = [];
