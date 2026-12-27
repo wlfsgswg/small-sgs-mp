@@ -4,30 +4,20 @@
     <!-- 条件搜索 -->
     <div class="search p-t-10 p-b-10">
       <el-row>
-        <el-col :span="7">
+        <el-col :span="14">
           <div class="search-item">
             <div class="component">
-              <el-input
-                v-model="search.title"
+              <el-date-picker
                 size="small"
-                placeholder="请输入标题"
                 :style="{ width: '100%' }"
-                clearable
-              ></el-input>
-            </div>
-            <div class="label"></div>
-          </div>
-        </el-col>
-        <el-col :span="7">
-          <div class="search-item">
-            <div class="component">
-              <el-input
-                v-model="search.body"
-                size="small"
-                placeholder="请输入内容"
-                :style="{ width: '100%' }"
-                clearable
-              ></el-input>
+                v-model="search.time"
+                align="right"
+                type="date"
+                placeholder="选择日期"
+                value-format="yyyy-MM-dd"
+                :picker-options="pickerOptions"
+              >
+              </el-date-picker>
             </div>
             <div class="label"></div>
           </div>
@@ -262,6 +252,7 @@
 import "./index.less";
 import { Title, Dialog } from "@/components";
 import { mapState } from "vuex";
+import moment from "moment";
 export default {
   data: () => ({
     dialogTitle: "新增问题",
@@ -270,19 +261,40 @@ export default {
     total: 0,
     // 搜索
     search: {
-      title: "",
-      body: "",
+      time: "",
     },
     visible: false,
     opendata: {},
     mpwxaccountList: [],
     accountList: [],
+    pickerOptions: {
+      disabledDate(time) {
+        return time.getTime() > Date.now();
+      },
+      shortcuts: [
+        {
+          text: "今天",
+          onClick(picker) {
+            picker.$emit("pick", new Date());
+          },
+        },
+        {
+          text: "昨天",
+          onClick(picker) {
+            const date = new Date();
+            date.setTime(date.getTime() - 3600 * 1000 * 24);
+            picker.$emit("pick", date);
+          },
+        },
+      ],
+    },
   }),
   components: {
     Title,
     Dialog,
   },
   mounted() {
+    this.search.time = moment().format("YYYY-MM-DD");
     this.handleGetAccountlist();
     this.handleGetWxAccount();
   },
@@ -292,85 +304,84 @@ export default {
         this.mpwxaccountList = res.data.sort((a, b) => b.sort - a.sort) || [];
       });
     },
-    // 获取热门文章
- // 获取热门文章
+// 获取热门文章
 handleGetHotlist() {
-  const { title, body } = this.search;
+  const { time } = this.search;
   this.loading = true;
+
   this.$API
     .getXhData({
-      title,
-      body,
+      time,
       pageNum: 1,
-      pageSize: 10000,
+      pageSize: 10000
     })
-    .then((res) => {
-      const rawList = res.data || [];
-      this.total = res.total || 0;
-      // 提前转map加速查找
+    .then(res => {
+      console.log("文章接口返回：", res);
+
+      const rawList = Array.isArray(res.data) ? res.data : [];
+      this.total = res.total || rawList.length;
+
       const accountMap = new Map();
       this.accountList.forEach(item => {
         accountMap.set(item.id, item);
       });
 
-      const resultList = [];
-      let index = 0;
+      const safeJsonParse = str => {
+        if (str === null || str === undefined || str === "") return null;
+        if (typeof str !== "string") return str;
 
-      // 内嵌安全解析函数
-      const safeJsonParse = (str) => {
-        if (!str || str === 'null' || str === '') return null;
         try {
           return JSON.parse(str);
         } catch (e) {
-          // 修复裸反斜杠
-          const fixStr = str.replace(/\\(?![\\"])/g, '\\\\');
+          const fixStr = str.replace(/\\(?![\\"])/g, "\\\\");
+
           try {
             return JSON.parse(fixStr);
-          } catch (err2) {
-            console.error('本条字段解析失败：', str);
+          } catch (err) {
+            console.error("JSON解析失败：", str, err);
             return null;
           }
         }
-      }
+      };
 
-      function processChunk() {
-        const endIndex = Math.min(index + 50, rawList.length);
-        for (; index < endIndex; index++) {
-          const it = rawList[index];
-          try {
-            it.user = safeJsonParse(it.user);
-            it.body_image = safeJsonParse(it.body_image) || "";
-            it.copyids = safeJsonParse(it.copyids) || [];
+      const resultList = [];
 
-            const userInfo = it.user && accountMap.get(it.user.id);
-            if (userInfo) {
-              it.black = userInfo.isblacklist === "1" ? "1" : "0";
-              it.focus = userInfo.isblacklist === "1" ? "0" : "1";
-            } else {
-              it.black = "0";
-              it.focus = "0";
-            }
-            resultList.push(it);
-          } catch (errItem) {
-            // 单条数据异常直接跳过，不阻断整个循环！
-            console.error(`第${index}条数据处理失败，跳过`, errItem, it);
-            continue;
+      rawList.forEach((it, index) => {
+        try {
+          const user = safeJsonParse(it.user) || {};
+          const bodyImage = safeJsonParse(it.body_image) || [];
+          const copyids = safeJsonParse(it.copyids) || [];
+
+          const userInfo = user.id ? accountMap.get(user.id) : null;
+
+          let black = "0";
+          let focus = "0";
+
+          if (userInfo) {
+            black = userInfo.isblacklist === "1" ? "1" : "0";
+            focus = userInfo.isblacklist === "1" ? "0" : "1";
           }
+
+          resultList.push({
+            ...it,
+            user,
+            body_image: Array.isArray(bodyImage) ? bodyImage : [],
+            copyids: Array.isArray(copyids) ? copyids : [],
+            black,
+            focus
+          });
+        } catch (err) {
+          console.error(`第${index}条数据处理失败：`, err, it);
         }
-        if (index < rawList.length) {
-          setTimeout(processChunk, 0);
-        } else {
-          // 全部处理完成
-          console.log("处理完成，最终列表长度", resultList.length);
-          this.list = [...resultList]; // 解构，强制触发vue响应式更新
-          console.log("最终列表", this.list);
-          this.loading = false;
-        }
-      }
-      processChunk();
+      });
+
+      console.log("处理后的列表：", resultList);
+
+      this.list = resultList;
+      this.loading = false;
     })
-    .catch((err) => {
-      console.error("接口请求失败", err);
+    .catch(err => {
+      console.error("接口请求失败：", err);
       this.loading = false;
     });
 },
