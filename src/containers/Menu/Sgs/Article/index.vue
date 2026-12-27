@@ -374,9 +374,6 @@ handleGetHotlist() {
           console.error(`第${index}条数据处理失败：`, err, it);
         }
       });
-
-      console.log("处理后的列表：", resultList);
-
       this.list = resultList;
       this.loading = false;
     })
