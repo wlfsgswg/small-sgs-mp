@@ -15,7 +15,6 @@
                 type="date"
                 placeholder="选择日期"
                 value-format="yyyy-MM-dd"
-                :picker-options="pickerOptions"
               >
               </el-date-picker>
             </div>
@@ -267,34 +266,15 @@ export default {
     opendata: {},
     mpwxaccountList: [],
     accountList: [],
-    pickerOptions: {
-      disabledDate(time) {
-        return time.getTime() > Date.now();
-      },
-      shortcuts: [
-        {
-          text: "今天",
-          onClick(picker) {
-            picker.$emit("pick", new Date());
-          },
-        },
-        {
-          text: "昨天",
-          onClick(picker) {
-            const date = new Date();
-            date.setTime(date.getTime() - 3600 * 1000 * 24);
-            picker.$emit("pick", date);
-          },
-        },
-      ],
-    },
+    today:""
   }),
   components: {
     Title,
     Dialog,
   },
   mounted() {
-    this.search.time = moment().format("YYYY-MM-DD");
+    this.today= moment().format("YYYY-MM-DD");
+    this.search.time = this.today;
     this.handleGetAccountlist();
     this.handleGetWxAccount();
   },
@@ -448,7 +428,7 @@ handleGetHotlist() {
     // 查询
     handleSearch(e) {
       if (e === "clear") {
-        this.search = { title: "", body: "" };
+        this.search = { time: this.today };
       }
       this.page = 1;
       this.list = [];
